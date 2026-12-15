@@ -166,7 +166,11 @@ class PaymentMethods extends Template
     {
         $requestHash = $this->request->getParam('hash');
 
-        return 'sales/order/repay' . ($requestHash ? '/hash/' . $requestHash : '');
+        if (!is_string($requestHash) || !preg_match('/^[a-f0-9]{32}([a-f0-9]{32})?$/D', $requestHash)) {
+            return 'sales/order/repay';
+        }
+
+        return 'sales/order/repay/hash/' . $requestHash;
     }
 
     public function getGooglePayPaymentGatewayConfig(): string
