@@ -4,6 +4,7 @@ namespace PayU\PaymentGateway\Model;
 
 use Magento\Framework\App\ProductMetadataInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Encryption\EncryptorInterface;
 use PayU\PaymentGateway\Api\PayUConfigInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Payment\Gateway\Config\Config as GatewayConfig;
@@ -30,6 +31,8 @@ class Config implements PayUConfigInterface
 
     private Logger $logger;
 
+    private EncryptorInterface $encryptor;
+
 
     /**
      * Config constructor.
@@ -41,13 +44,15 @@ class Config implements PayUConfigInterface
         GatewayConfig $gatewayConfig,
         StoreManagerInterface $storeManager,
         Logger $logger,
-        ProductMetadataInterface $metadata
+        ProductMetadataInterface $metadata,
+        EncryptorInterface $encryptor
     ) {
         $this->openPayUConfig = $openPayUConfig;
         $this->gatewayConfig = $gatewayConfig;
         $this->storeId = $storeManager->getStore()->getId();
         $this->logger = $logger;
         $this->metadata = $metadata;
+        $this->encryptor = $encryptor;
     }
 
     /**
@@ -70,9 +75,9 @@ class Config implements PayUConfigInterface
         $this->setGatewayConfigCode(PayUConfigInterface::COMMON_CONFIGURATION_METHOD_CODE);
         $envPrefix = $isSandboxEnvironment ? 'sandbox_' : '';
         $posId = $this->gatewayConfig->getValue($envPrefix . 'pos_id', $storeId);
-        $signatureKey = $this->gatewayConfig->getValue($envPrefix . 'second_key', $storeId);
+        $signatureKey = $this->getDecryptedValue($envPrefix . 'second_key', $storeId);
         $clientId = $this->gatewayConfig->getValue($envPrefix . 'client_id', $storeId);
-        $clientSecret = $this->gatewayConfig->getValue($envPrefix . 'client_secret', $storeId);
+        $clientSecret = $this->getDecryptedValue($envPrefix . 'client_secret', $storeId);
 
         if (empty($posId) || empty($signatureKey) || empty($clientId) || empty($clientSecret)) {
             throw new \Exception('Empty PayU Configuration');
@@ -96,6 +101,13 @@ class Config implements PayUConfigInterface
         }
 
         return $this;
+    }
+
+    private function getDecryptedValue(string $field, ?int $storeId): string
+    {
+        $value = (string)$this->gatewayConfig->getValue($field, $storeId);
+
+        return preg_match('/^\d+:\d+:/', $value) === 1 ? $this->encryptor->decrypt($value) : $value;
     }
 
     public function isSandboxEnv(?int $storeId): bool {
