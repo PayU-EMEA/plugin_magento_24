@@ -11,6 +11,7 @@ use Magento\Framework\Mail\Template\TransportBuilder;
 use Magento\Framework\App\Area;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\Store;
+use PayU\PaymentGateway\Model\GuestOrderToken;
 
 /**
  * Class AfterPlaceOrderRepayProcessor
@@ -48,6 +49,8 @@ class AfterPlaceOrderRepayEmailProcessor
      */
     private $transportBuilder;
 
+    private GuestOrderToken $guestOrderToken;
+
     /**
      * AfterPlaceOrderRepayProcessor constructor.
      *
@@ -56,19 +59,22 @@ class AfterPlaceOrderRepayEmailProcessor
      * @param PaymentHelper $paymentHelper
      * @param Renderer $addressRenderer
      * @param TransportBuilder $transportBuilder
+     * @param GuestOrderToken $guestOrderToken
      */
     public function __construct(
         UrlInterface $urlBuilder,
         ScopeConfigInterface $scopeConfig,
         PaymentHelper $paymentHelper,
         Renderer $addressRenderer,
-        TransportBuilder $transportBuilder
+        TransportBuilder $transportBuilder,
+        GuestOrderToken $guestOrderToken
     ) {
         $this->urlBuilder = $urlBuilder;
         $this->scopeConfig = $scopeConfig;
         $this->paymentHelper = $paymentHelper;
         $this->addressRenderer = $addressRenderer;
         $this->transportBuilder = $transportBuilder;
+        $this->guestOrderToken = $guestOrderToken;
     }
 
     /**
@@ -86,7 +92,7 @@ class AfterPlaceOrderRepayEmailProcessor
                 'sales/order/repayview',
                 [
                     'order_id' => $order->getId(),
-                    'hash' => md5($order->getCustomerEmail() . $order->getId() . $order->getCreatedAt())
+                    'hash' => $this->guestOrderToken->generate($order)
                 ]
             ),
             'order' => $order,
