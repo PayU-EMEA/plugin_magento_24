@@ -3,6 +3,7 @@
 namespace PayU\PaymentGateway\ViewModel;
 
 use Magento\Framework\View\Element\Block\ArgumentInterface;
+use Magento\Framework\Encryption\EncryptorInterface;
 use Magento\Framework\Locale\ResolverInterface;
 use Magento\Payment\Gateway\Config\Config as GatewayConfig;
 use Magento\Store\Model\StoreManagerInterface;
@@ -13,13 +14,16 @@ class CreditWidgetViewModel implements ArgumentInterface
     private int $storeId;
     private string $currencyCode;
     private string $languageCode;
+    private EncryptorInterface $encryptor;
 
     public function __construct(
         GatewayConfig $gatewayConfig,
         StoreManagerInterface $storeManager,
-        ResolverInterface $localeResolver
+        ResolverInterface $localeResolver,
+        EncryptorInterface $encryptor
     ) {
         $this->gatewayConfig = $gatewayConfig;
+        $this->encryptor = $encryptor;
         $store = $storeManager->getStore();
         $this->storeId = $store->getId();
         $this->currencyCode = (string)$store->getCurrentCurrencyCode();
@@ -34,6 +38,9 @@ class CreditWidgetViewModel implements ArgumentInterface
     public function getKey(): string {
         $this->gatewayConfig->setMethodCode('payu');
         $key = $this->gatewayConfig->getValue('client_secret', $this->storeId) ?? '';
+        if (preg_match('/^\d+:\d+:/', $key) === 1) {
+            $key = $this->encryptor->decrypt($key);
+        }
         return substr($key, 0, 2);
     }
 

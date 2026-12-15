@@ -20,6 +20,17 @@
     <preference for="PayU\PaymentGateway\Api\OrderPaymentResolverInterface" type="PayU\PaymentGateway\Model\OrderPaymentResolver" />
     <type name="PayU\PaymentGateway\ViewModel\CreditWidgetViewModel" />
 
+    <type name="Magento\Config\Model\Config\TypePool">
+        <arguments>
+            <argument name="sensitive" xsi:type="array">
+                <item name="payment/payu/second_key" xsi:type="string">1</item>
+                <item name="payment/payu/client_secret" xsi:type="string">1</item>
+                <item name="payment/payu/sandbox_second_key" xsi:type="string">1</item>
+                <item name="payment/payu/sandbox_client_secret" xsi:type="string">1</item>
+            </argument>
+        </arguments>
+    </type>
+
     <virtualType name="PayUPaymentGatewayConfig" type="Magento\Payment\Gateway\Config\Config">
         <arguments>
             <argument name="methodCode" xsi:type="const">PayU\PaymentGateway\Model\PayUSupportedMethods::CODE_GATEWAY</argument>
