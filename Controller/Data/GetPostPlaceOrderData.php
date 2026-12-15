@@ -2,6 +2,7 @@
 
 namespace PayU\PaymentGateway\Controller\Data;
 
+use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\RequestInterface;
@@ -19,13 +20,15 @@ class GetPostPlaceOrderData implements HttpGetActionInterface
     private UrlInterface $url;
     private RequestInterface $request;
     private OrderRepository $orderRepository;
+    private CheckoutSession $checkoutSession;
 
     public function __construct(
         ResultFactory    $resultFactory,
         CustomerSession  $customerSession,
         UrlInterface     $url,
         RequestInterface $request,
-        OrderRepository  $orderRepository
+        OrderRepository  $orderRepository,
+        CheckoutSession  $checkoutSession
     )
     {
         $this->resultFactory = $resultFactory;
@@ -33,6 +36,7 @@ class GetPostPlaceOrderData implements HttpGetActionInterface
         $this->url = $url;
         $this->request = $request;
         $this->orderRepository = $orderRepository;
+        $this->checkoutSession = $checkoutSession;
     }
 
     /**
@@ -53,7 +57,12 @@ class GetPostPlaceOrderData implements HttpGetActionInterface
         try {
             $order = $this->orderRepository->get($orderId);
 
-            if ($order->getCustomerId() !== $this->customerSession->getCustomerId()) {
+            $customerId = (int) $order->getCustomerId();
+            $isOrderOwner = $this->customerSession->isLoggedIn()
+                ? $customerId > 0 && $customerId === (int) $this->customerSession->getCustomerId()
+                : $customerId === 0 && $orderId === (int) $this->checkoutSession->getLastOrderId();
+
+            if (!$isOrderOwner) {
                 throw new \Exception(__('Wrong Request'));
             }
 
