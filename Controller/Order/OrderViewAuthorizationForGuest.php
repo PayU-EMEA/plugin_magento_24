@@ -2,6 +2,7 @@
 namespace PayU\PaymentGateway\Controller\Order;
 
 use Magento\Sales\Controller\AbstractController\OrderViewAuthorization;
+use PayU\PaymentGateway\Model\GuestOrderToken;
 
 class OrderViewAuthorizationForGuest extends OrderViewAuthorization
 {
@@ -10,17 +11,22 @@ class OrderViewAuthorizationForGuest extends OrderViewAuthorization
      */
     protected $request;
 
+    private GuestOrderToken $guestOrderToken;
+
     /**
      * @param \Magento\Customer\Model\Session $customerSession
      * @param \Magento\Sales\Model\Order\Config $orderConfig
      * @param \Magento\Framework\App\RequestInterface $request
+     * @param GuestOrderToken $guestOrderToken
      */
     public function __construct(
         \Magento\Customer\Model\Session $customerSession,
         \Magento\Sales\Model\Order\Config $orderConfig,
-        \Magento\Framework\App\RequestInterface $request
+        \Magento\Framework\App\RequestInterface $request,
+        GuestOrderToken $guestOrderToken
     ) {
         $this->request = $request;
+        $this->guestOrderToken = $guestOrderToken;
 
         parent::__construct($customerSession, $orderConfig);
     }
@@ -33,13 +39,11 @@ class OrderViewAuthorizationForGuest extends OrderViewAuthorization
 
         $availableStatuses = $this->orderConfig->getVisibleOnFrontStatuses();
 
-        $hash = md5($order->getCustomerEmail() . $order->getId() . $order->getCreatedAt());
-
         if ($order->getCustomerId() === null
             && $this->customerSession->getCustomerId() === null
             && $requestHash !== null
             && in_array($order->getStatus(), $availableStatuses, true)
-            && $requestHash === $hash
+            && $this->guestOrderToken->validate($order, $requestHash)
         ) {
             return true;
         }
