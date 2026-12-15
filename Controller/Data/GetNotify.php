@@ -8,6 +8,10 @@ use Magento\Framework\App\Request\InvalidRequestException;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\Result\RawFactory;
 use Magento\Framework\Webapi\Exception;
+use Magento\Payment\Gateway\Command\CommandException;
+use Magento\Sales\Api\Data\OrderInterface;
+use PayU\PaymentGateway\Api\OrderByExtOrderIdResolverInterface;
+use PayU\PaymentGateway\Api\OrderPaymentResolverInterface;
 use PayU\PaymentGateway\Api\PayUConfigInterface;
 use PayU\PaymentGateway\Model\PayUSupportedMethods;
 
@@ -18,13 +22,17 @@ class GetNotify implements HttpPostActionInterface, CsrfAwareActionInterface
     private NotifyRefundProcessor $notifyRefundProcessor;
     private RawFactory $resultRawFactory;
     private RequestInterface $request;
+    private OrderPaymentResolverInterface $paymentResolver;
+    private OrderByExtOrderIdResolverInterface $extOrderIdResolver;
 
     public function __construct(
         RawFactory            $resultRawFactory,
         RequestInterface      $request,
         NotifyOrderProcessor  $notifyOrderProcessor,
         NotifyRefundProcessor $notifyRefundProcessor,
-        PayUConfigInterface   $payUConfig
+        PayUConfigInterface   $payUConfig,
+        OrderPaymentResolverInterface $paymentResolver,
+        OrderByExtOrderIdResolverInterface $extOrderIdResolver
     )
     {
         $this->resultRawFactory = $resultRawFactory;
@@ -32,6 +40,8 @@ class GetNotify implements HttpPostActionInterface, CsrfAwareActionInterface
         $this->notifyOrderProcessor = $notifyOrderProcessor;
         $this->notifyRefundProcessor = $notifyRefundProcessor;
         $this->payUConfig = $payUConfig;
+        $this->paymentResolver = $paymentResolver;
+        $this->extOrderIdResolver = $extOrderIdResolver;
     }
 
     /**
@@ -43,11 +53,19 @@ class GetNotify implements HttpPostActionInterface, CsrfAwareActionInterface
 
         try {
             $rawBody = trim($this->request->getContent());
-            $this->initPayUConfig();
+            $storeId = $this->initPayUConfig();
             $payUResultData = \OpenPayU_Order::consumeNotification($rawBody);
             $response = $payUResultData->getResponse();
             if (isset($response->order)) {
                 $orderRetrieved = $response->order;
+                if ($orderRetrieved->status === \OpenPayuOrderStatus::STATUS_PENDING) {
+                    return $result;
+                }
+                $payment = $this->paymentResolver->getByTransactionTxnId($orderRetrieved->orderId);
+                if ($payment === null) {
+                    throw new CommandException(__('Payment does not exist'));
+                }
+                $this->validateOrder($payment->getOrder(), $storeId);
                 $this->notifyOrderProcessor->process(
                     $orderRetrieved->status,
                     $orderRetrieved->orderId,
@@ -56,6 +74,11 @@ class GetNotify implements HttpPostActionInterface, CsrfAwareActionInterface
                 );
             } else if (isset($response->refund)) {
                 $refundRetrieved = $response->refund;
+                $order = $this->extOrderIdResolver->resolve($response->extOrderId);
+                if (!$order) {
+                    throw new CommandException(__('Order does not exist'));
+                }
+                $this->validateOrder($order, $storeId);
                 $this->notifyRefundProcessor->process($refundRetrieved->status, $response->extOrderId);
             }
         } catch (\Exception $exception) {
@@ -85,7 +108,21 @@ class GetNotify implements HttpPostActionInterface, CsrfAwareActionInterface
         return null;
     }
 
-    private function initPayUConfig(): void
+    private function validateOrder(OrderInterface $order, int $storeId): void
+    {
+        if ((int)$order->getStoreId() !== $storeId) {
+            throw new CommandException(__('Order belongs to a different store'));
+        }
+
+        $payment = $order->getPayment();
+        if (!$payment || !is_string($payment->getMethod())
+            || !PayUSupportedMethods::isSupported($payment->getMethod())
+        ) {
+            throw new CommandException(__('Order payment method is not supported'));
+        }
+    }
+
+    private function initPayUConfig(): int
     {
         $type = trim(strip_tags($this->request->getParam('type', '')));
         $store = (int)trim(strip_tags($this->request->getParam('store', '')));
@@ -95,6 +132,8 @@ class GetNotify implements HttpPostActionInterface, CsrfAwareActionInterface
         }
 
         $this->payUConfig->setDefaultConfig($type, $store);
+
+        return $store;
     }
 
     /**

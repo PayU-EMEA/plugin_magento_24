@@ -49,7 +49,9 @@ class UpdateRefundStatus implements PayUUpdateRefundStatusInterface
     {
         $orderByIncrementId = $this->getOrder($extOrderId);
         $orderByIncrementId->addCommentToStatusHistory(__('Refund was finalized.'));
-        if ($orderByIncrementId->getTotalRefunded() === $orderByIncrementId->getTotalPaid()) {
+        if ((float)$orderByIncrementId->getTotalPaid() > 0
+            && $orderByIncrementId->getTotalRefunded() === $orderByIncrementId->getTotalPaid()
+        ) {
             $orderByIncrementId->setState(Order::STATE_CLOSED)->setStatus(Order::STATE_CLOSED);
         }
         $this->orderRepository->save($orderByIncrementId);
